@@ -238,9 +238,11 @@ share that instance. A failing plugin method returns one `ErrorMessage` and is
 disabled; other methods keep running.
 
 `@tool(...)` creates `PluginTool.create_class(...)` classes named
-`<plugin_name>-<tool_name>` (method name by default). The description comes
-from the decorator (no harness, no dynamic markdown); the schema is derived
-from the decorated method like built-in tools (no `input_schema=` argument), and
+`<plugin_name>-<tool_name>` (method name by default). The decorator accepts
+inline text or `description=Path("description.md")`. Relative paths start beside
+the plugin class's source file. File descriptions expand as dynamic Markdown
+with the tool instance as the field source each time the tool is built. The schema
+is derived from the decorated method like built-in tools (no `input_schema=` argument), and
 a method that cannot be described is skipped with a startup error. `permission_category`:
 `READ`, `WRITE`, `WEB`, `EXECUTE`, `PLUGIN` (default) or `CUSTOM` (→
 `PLUGIN:<plugin_name>`, level from the plugin's `permission_level`).

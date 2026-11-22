@@ -58,18 +58,22 @@ def plugin(**metadata: Any) -> Callable[[type], type]:
             if func in PENDING_HOOKS:
                 record.hooks.append((func, PENDING_HOOKS[func]))
             if func in PENDING_TOOLS:
+                tool_fields = PENDING_TOOLS[func].copy()
+                description = tool_fields["description"]
+                if isinstance(description, Path) and not description.is_absolute():
+                    tool_fields["description"] = (
+                        source_path.absolute().parent / description
+                    )
                 try:
                     record.tools.append(
-                        PluginTool.create_class(
-                            record.name, func, **PENDING_TOOLS[func]
-                        )
+                        PluginTool.create_class(record.name, func, **tool_fields)
                     )
                 except ValueError as exc:
                     REGISTRATION_MESSAGES.append(
                         ErrorMessage(
                             content=(
                                 f"{record.location}: tool "
-                                f"{PENDING_TOOLS[func]['name']!r} ignored: {exc}"
+                                f"{tool_fields['name']!r} ignored: {exc}"
                             )
                         )
                     )
@@ -110,7 +114,7 @@ def hook(event: Hook) -> Callable[[Callable], Callable]:
 
 def tool(
     *,
-    description: str,
+    description: str | Path,
     permission_category: str = PluginTool.permission_category,
     name: str | None = None,
 ) -> Callable[[Callable], Callable]:
@@ -122,7 +126,8 @@ def tool(
     style) gives the descriptions.
 
     Args:
-        description: the tool's natural-language description.
+        description: inline tool description or a path to a dynamic Markdown file.
+            Relative paths are based on the file defining the plugin class.
         permission_category: ``"READ"``/``"WRITE"``/``"WEB"``/``"EXECUTE"``/``"PLUGIN"``
             (the default) or ``"CUSTOM"`` — which creates a
             ``PLUGIN:<plugin_name>`` category dedicated to the owning

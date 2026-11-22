@@ -1,6 +1,9 @@
 """Plugin tool metadata and execution."""
 
+from pathlib import Path
 from typing import Callable, ClassVar
+
+from dynamic_markdown.types.files.base import DynamicMarkdownFile
 
 from arancio.core.builders.tool_input_schemas.base import InputSchemaBuilder
 from arancio.core.parsers.tool_results.plugin import PluginToolResultParser
@@ -10,9 +13,8 @@ from arancio.core.tools.base import Tool
 class PluginTool(Tool):
     """A tool synthesized from one @tool-decorated plugin method.
 
-    Overrides :meth:`~arancio.core.tools.base.Tool._load_description` so the description
-    comes from the decorator instead of ``~/.arancio/harness/tools/<name>.md``,
-    since a plugin cannot ship files there. The plugin decorator creates a subclass
+    The description comes from inline text or a dynamic Markdown file specified by the
+    tool decorator. The plugin decorator creates a subclass
     per tool method with :meth:`create_class`, storing metadata directly as class
     attributes. The manager binds the method to the owning plugin instance, then
     registers the class as a tool definition with the tool manager, which builds it
@@ -27,13 +29,13 @@ class PluginTool(Tool):
     Attributes:
         tool_name: the tool portion of the full name, defaulting to the method name.
         permission_category: the uppercased permission category, defaulting to PLUGIN.
-        _description: the description supplied by the decorator, without expansion.
+        _description: inline description text or the path to a dynamic Markdown file.
     """
 
     _result_parser = PluginToolResultParser
     tool_name: ClassVar[str]
     permission_category: ClassVar[str] = "PLUGIN"
-    _description: ClassVar[str]
+    _description: ClassVar[str | Path]
 
     @classmethod
     def create_class(
@@ -42,7 +44,7 @@ class PluginTool(Tool):
         method: Callable,
         *,
         name: str,
-        description: str,
+        description: str | Path,
         permission_category: str,
     ) -> type["PluginTool"]:
         """Create a new tool subclass for one @tool-decorated method.
@@ -56,7 +58,7 @@ class PluginTool(Tool):
             plugin_name: the owning plugin's name, used as the tool-name prefix.
             method: the original function, bound by the manager after construction.
             name: the tool portion of the exposed name.
-            description: the tool description, used verbatim.
+            description: inline description text or the path to a dynamic Markdown file.
             permission_category: the uppercased permission category.
 
         Returns:
@@ -77,9 +79,11 @@ class PluginTool(Tool):
         return tool_class
 
     def _load_description(self) -> str:
-        """Return the description stored on the tool class.
+        """Return inline text or expand the description file for this tool.
 
         Returns:
-            The description declared by the decorator.
+            The inline or expanded description declared by the decorator.
         """
+        if isinstance(self._description, Path):
+            return DynamicMarkdownFile(self._description, tool=self).content
         return self._description
