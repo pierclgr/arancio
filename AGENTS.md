@@ -41,7 +41,8 @@ Paths are in `core/constants.py` and each component's `constants.py`.
 - `litellm/`: LiteLLM login data (moved/symlinked by Storage's generic ops).
 - `sessions/<cwd-name+hash>/<y>/<m>/<d>/<uuid4hex>.jsonl`: one append-only log
   per session. No registry file; `SessionRegistry` rescans at launch.
-- `plugins/<folder>/plugin.py`: placed by hand; nothing creates the directory.
+- `plugins/`: external discovery folder for Python modules; place files here
+  by hand. Discovery also searches subfolders.
 
 The repo's `harness/` is only the **source** of those files; there is no copy
 step. Storage's root anchors relative paths; absolute paths pass through.
@@ -219,9 +220,13 @@ Notes:
 
 ### Plugins (`core/plugins/`)
 
-`PluginManager.load(enabled) -> list[Message]` imports `plugin.py` from each
-folder in `manager.PLUGINS_PATH` (sorted; hidden, `_`-prefixed and entry-less folders
-skipped) as `arancio_plugins.<folder>.plugin`, so relative imports work.
+`PluginManager.load(enabled) -> list[Message]` recursively discovers `.py`
+and standalone `.pyc` files under `PLUGIN_DISCOVERY_DIRECTORIES`, defined in
+`core/plugins/constants.py`. It imports sorted module names under
+`arancio_plugins`, which uses these roots as its Python search path. Directory
+names form the package path, with or without `__init__.py`. Discovery skips
+hidden and `_`-prefixed directories. Every discovered module runs its top-level
+code during import, including modules that declare no plugins.
 Decorators (`core/plugins/decorators.py`) `@plugin`, `@hook`, `@tool` fill
 `PLUGIN_REGISTRY` (`registry.py`) with `Plugin` records (`base.py`: internal,
 not a base class). Metadata: name (class name), version `"0.0.0"`,
@@ -396,7 +401,7 @@ the returned data.
   parameters in the docstring (Google `Args:` section). A command goes in
   `commands/registry.py` (and `SESSION_DISCARDING_COMMANDS` if it switches
   session) and delegates to Application.
-- **New plugin**: plain class with `@plugin(...)` in `plugin.py`, plus
+- **New plugin**: plain class with `@plugin(...)` in a discovered module, plus
   `@hook`/`@tool` methods; no-arg constructor; no base class, no YAML.
 - **Git**: branches `feature/snake_case` / `fix/snake_case`; past-tense commit
   messages naming the files; never credit coding agents.
@@ -414,7 +419,8 @@ Only `pytest` (no mock/asyncio/coverage plugins); use `monkeypatch`,
 - **Never touch the real home.** Repoint, on the *importing* module,
   `tools_base.TOOLS_HARNESS_PATH` and
   `system_prompt_builder.SYSTEM_PROMPT_HARNESS_PATH` (to repo `harness/`),
-  `storage.manager.ARANCIO_DEFAULT_DIR` and `core.plugins.manager.PLUGINS_PATH`;
+  `storage.manager.ARANCIO_DEFAULT_DIR` and
+  `core.plugins.manager.PLUGIN_DISCOVERY_DIRECTORIES`;
   chdir to a temp dir before creating sessions. `conftest.py` does this.
 - **Plugins** are written to disk under `tmp_path` and loaded for real; an
   autouse fixture resets the registry and plugin modules.
