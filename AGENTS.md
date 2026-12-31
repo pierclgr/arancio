@@ -413,6 +413,12 @@ Only `pytest` (no mock/asyncio/coverage plugins); use `monkeypatch`,
 `tmp_path`, stdlib. Tests are flat in `tests/`, one file per layer, plus
 `conftest.py` and `fakes.py`; `test_integration.py` wires the real graph.
 
+- **Contracts**: `tests/CONTRACTS.md` lists the behaviors that must not break;
+  the user approves it. Each test names its contract with
+  `@pytest.mark.contract("ID")`, max 3 test functions per contract;
+  `hooks/check_contracts.py` enforces this on push. When a spec changes a
+  contract, update its tests first, then the code. If a test fails and the spec
+  does not name its contract, stop and ask the user.
 - **Fake only the real boundaries** (in `tests/fakes.py`): model
   (`ScriptedClient`), user (`ScriptedController`), Textual app (`FakeApp`,
   `RecordingApp`), network (monkeypatched `trafilatura`/`ddgs`). Everything else
