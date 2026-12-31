@@ -1,11 +1,13 @@
-"""Doubles for the real boundaries: the model provider."""
+"""Doubles for the real boundaries: the model provider and the user interface."""
 
 from collections.abc import Generator
 
 from arancio.core.clients.base import Client
+from arancio.core.events import LoginNotice
 from arancio.core.messages.assistant import AssistantMessage
 from arancio.core.messages.base import Message
 from arancio.core.requests.base import Request
+from arancio.ui.controllers.base import UIController
 
 
 class ScriptedClient(Client):
@@ -42,3 +44,48 @@ class ScriptedClient(Client):
             yield from self._first_reply
         else:
             yield AssistantMessage(content="more text")
+
+
+class RecordingController(UIController):
+    """User interface that keeps the replayed conversation and refuses questions.
+
+    Attributes:
+        conversation: the messages shown by the last conversation reset.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the controller with an empty conversation."""
+        self.conversation: list[Message] = []
+
+    def ask(self, question: str, answers: list[str]) -> str | None:
+        """Refuse the question.
+
+        Args:
+            question: the text to display.
+            answers: the preset answer labels.
+
+        Returns:
+            Always None, which means no answer.
+        """
+        return None
+
+    def cancel_questions(self) -> None:
+        """Do nothing, because no question waits for an answer."""
+
+    def show_login(self, login_notice: LoginNotice) -> None:
+        """Do nothing, because the fake model needs no login.
+
+        Args:
+            login_notice: the login details.
+        """
+
+    def reset_conversation(self, messages: list[Message]) -> None:
+        """Keep the messages to show.
+
+        Args:
+            messages: the replayed conversation.
+        """
+        self.conversation = messages
+
+    def exit(self) -> None:
+        """Do nothing, because there is no window to close."""

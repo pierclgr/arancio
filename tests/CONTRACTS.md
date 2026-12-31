@@ -21,3 +21,17 @@ They apply both to an edit and to an overwrite.
   the error tells the agent to read it first.
 - **FILE-2**: a file that changed on disk after the last read is not changed,
   and the error tells the agent to read it again.
+
+## Sessions
+
+They apply when a conversation is closed and then resumed.
+
+- **SESS-1**: every finished message and tool result comes back, in the same
+  order.
+- **SESS-2**: the model, the permissions and the working directory of the
+  session come back.
+- **SESS-3**: a reply that was not finished does not come back.
+- **SESS-4**: a tool that was not finished does not run again, and the agent
+  knows that its outcome is unknown.
+- **SESS-5**: a file that the agent read counts as read only if it did not
+  change in the meantime.
