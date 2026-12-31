@@ -1,5 +1,5 @@
 # same checks as the local hooks, which can be skipped; keep the commands equal
-name: CI
+name: Verify
 
 on:
   pull_request:

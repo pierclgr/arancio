@@ -1,4 +1,4 @@
-"""Tests for the session contracts (SESS-*) in CONTRACTS.md."""
+"""Tests for the session contracts (SESS-*) in contracts.toml."""
 
 import os
 from pathlib import Path

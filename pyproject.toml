@@ -46,4 +46,4 @@ convention = "google"
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers"
-markers = ["contract(id): contract in tests/CONTRACTS.md that the test protects"]
+markers = ["contract(id): contract in tests/contracts.toml that the test protects"]
