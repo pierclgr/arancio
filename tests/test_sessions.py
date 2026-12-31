@@ -1,7 +1,6 @@
 """Tests for the session contracts (SESS-*) in CONTRACTS.md."""
 
 import os
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +15,7 @@ from arancio.core.messages.tool import ToolCallMessage
 from arancio.core.messages.user import UserMessage
 from arancio.core.permissions.types import PermissionCategory, PermissionLevel
 from arancio.core.plugins import manager as plugin_manager
-from arancio.core.tools.commands import shell
+from arancio.core.tools.commands.shell import ShellCommandTool
 from arancio.storage import manager as storage_manager
 
 SESSION_NAME: str = "work"
@@ -186,7 +185,7 @@ def test_unfinished_tool_does_not_run_again(
         monkeypatch, [tool_call("ShellCommandTool", command=f"echo run >> '{log}'")]
     )
     first.application.rename(SESSION_NAME)
-    real_run = subprocess.run
+    real_execute = ShellCommandTool._execute
 
     def run_then_stop(*args: Any, **kwargs: Any) -> None:
         """Run the command, then stop arancio before the result is saved.
@@ -198,11 +197,11 @@ def test_unfinished_tool_does_not_run_again(
         Raises:
             KeyboardInterrupt: always, after the command.
         """
-        real_run(*args, **kwargs)
+        real_execute(*args, **kwargs)
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(shell.subprocess, "run", run_then_stop)
+        patch.setattr(ShellCommandTool, "_execute", run_then_stop)
         with pytest.raises(KeyboardInterrupt):
             list(first.application.submit("run the command"))
     first.application.shutdown()

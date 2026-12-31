@@ -22,7 +22,7 @@ Before executing the command, please follow these steps:
   - `timeout` argument is optional; if specified, it must be in seconds (capped to <field>_max_timeout</field> seconds).
     If not specified, the command uses a default timeout of <field>_default_timeout</field> seconds. On timeout, `exit_code` is set
     to `-1`, `timed_out` is `true`, and any partial output captured before the timeout is preserved in `stdout` and
-    `stderr`.
+    `stderr`. The command and every program it started are stopped, so a server does not stay on after the timeout.
   - `cwd` argument is optional. If specified, it must be an absolute path in which the command will be executed. If not
     specified, the command runs in the current process working directory (namely, the equivalent of `cd .`).
   - Write a clear, concise and short description of what this command does (~10 words); this helps you better

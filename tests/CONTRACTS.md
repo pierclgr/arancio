@@ -35,3 +35,10 @@ They apply when a conversation is closed and then resumed.
   knows that its outcome is unknown.
 - **SESS-5**: a file that the agent read counts as read only if it did not
   change in the meantime.
+
+## Shell commands
+
+- **SHELL-1**: when a command runs out of time, it is stopped together with
+  every program it started.
+- **SHELL-2**: when a command fails, the agent receives its output, its error
+  text and its exit code, in a result marked as an error.
