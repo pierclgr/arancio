@@ -43,3 +43,7 @@ select = ["E", "F", "I"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+markers = ["contract(id): contract in tests/CONTRACTS.md that the test protects"]

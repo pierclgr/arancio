@@ -80,7 +80,8 @@ display are decided by their owners, not core.
 (optional copied `message_history` in the constructor, or `restore_history`).
 Per turn: build request → stream (yield chunks, store finalized) → for each
 `ToolCallMessage`: `PermissionManager.validate`, run, append result (+ optional
-user note) → next turn. Stops on a text-only reply. `agent.turn` holds a frozen
+user note) → next turn. Stops on a text-only reply, or when every tool
+call of the turn is denied without a note. `agent.turn` holds a frozen
 `Turn(max, retry=Retry(max, delay, multiplier))`
 (`core/agents/types.py`), the same object as `settings.turn` (defaults
 in `DEFAULT_TURN`); change it by assigning a new one.
@@ -200,7 +201,7 @@ def customize(self, agent, **kwargs):
 | before_model_request | request | after `build_request` |
 | message_received | response_message | each finalized message |
 | after_model_response | request, tool_calls | stream complete |
-| agent_end | message_history | natural text-only stop |
+| agent_end | message_history | natural stop: text-only reply or all calls denied without a note |
 | before/after_permission_check | tool_call (+ permission_decision) | once per `validate` |
 | before/after_tool_call | tool_call (+ result) | `Tool.call`; after always fires |
 | error `source="tool"` | source, error, tool_call | tool execution raised |
