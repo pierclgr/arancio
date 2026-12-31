@@ -1,10 +1,11 @@
 """Import plugin declarations and attach their hooks and tools at startup."""
 
-import importlib.util
 import sys
 from collections import Counter
 from collections.abc import Mapping
 from functools import partial, update_wrapper
+from importlib import import_module, invalidate_caches
+from os import walk
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
@@ -15,10 +16,10 @@ from arancio.core.messages.base import ErrorMessage, Message, WarningMessage
 from arancio.core.permissions.types import PermissionCategory
 from arancio.core.plugins.base import Plugin
 from arancio.core.plugins.constants import (
-    PLUGIN_MODULE_FILENAME,
+    PLUGIN_DISCOVERY_DIRECTORIES,
+    PLUGIN_MODULE_SUFFIXES,
     PLUGIN_PACKAGE_ROOT,
     PLUGIN_PERMISSION_CATEGORY_PREFIX,
-    PLUGINS_PATH,
 )
 from arancio.core.plugins.registry import PLUGIN_REGISTRY, REGISTRATION_MESSAGES
 from arancio.core.plugins.tools import PluginTool
@@ -39,7 +40,6 @@ class PluginManager:
 
     Attributes:
         registry: the shared list filled by plugin decorators.
-        _root: the directory containing plugin entry folders.
         _hook_manager: the shared hook manager plugins are attached to.
         _tool_manager: the tool manager plugin tool definitions are added to.
         _disabled: instance/function pairs disabled after a hook failure.
@@ -53,7 +53,6 @@ class PluginManager:
             tool_manager: the tool manager receiving plugin tool definitions.
         """
         self.registry: list[Plugin] = PLUGIN_REGISTRY
-        self._root: Path = PLUGINS_PATH
         self._hook_manager: HookManager = hook_manager
         self._tool_manager: ToolManager = tool_manager
         self._disabled: set[tuple[int, Callable]] = set()
@@ -62,19 +61,20 @@ class PluginManager:
         """Return a developer-friendly representation of the manager.
 
         Returns:
-            The class name followed by the plugins root.
+            The class name followed by the discovery roots.
         """
-        return f"{type(self).__name__}({self._root})"
+        directories: str = ", ".join(map(str, PLUGIN_DISCOVERY_DIRECTORIES))
+        return f"{type(self).__name__}({directories})"
 
     def load(self, enabled: Mapping[str, bool]) -> list[Message]:
-        """Import entry files, construct enabled plugins and attach their declarations.
+        """Discover modules, construct enabled plugins and attach their declarations.
 
-        Every entry file is imported, since a plugin's name is known only after
-        import. Only plugins enabled in ``enabled`` are constructed; a plugin
-        missing from it is reported with a warning, a disabled one is skipped
+        External modules run their top-level code before settings are applied.
+        Only plugins enabled in ``enabled`` are constructed. Plugins without a
+        settings entry are reported with a warning. Disabled plugins are skipped
         silently. Metadata errors skip only their class. Import failures discard
         that import's declarations and cached plugin modules. Previously imported
-        entries and constructed instances are reused on subsequent calls.
+        modules and constructed instances are reused on subsequent calls.
 
         Args:
             enabled: lowercase plugin names mapped to whether settings enable them.
@@ -83,17 +83,17 @@ class PluginManager:
             Startup errors and warnings, including decorator diagnostics.
         """
         messages: list[Message] = []
-        # import in folder-name order so hook registration stays predictable
-        if self._root.is_dir():
-            for directory in sorted(self._root.iterdir(), key=lambda path: path.name):
-                if (
-                    not directory.is_dir()
-                    or directory.name.startswith((".", "_"))
-                    or not (directory / PLUGIN_MODULE_FILENAME).is_file()
-                ):
-                    continue
-                messages.extend(self._import_module(directory))
-        # collect decorator diagnostics after every entry has been imported
+        module_names = self.__discover_modules()
+        if module_names:
+            package = sys.modules.get(PLUGIN_PACKAGE_ROOT)
+            if package is None:
+                package = ModuleType(PLUGIN_PACKAGE_ROOT)
+                sys.modules[PLUGIN_PACKAGE_ROOT] = package
+            package.__path__ = [str(root) for root in PLUGIN_DISCOVERY_DIRECTORIES]
+            invalidate_caches()
+            for module_name in module_names:
+                messages.extend(self._import_module(module_name))
+        # collect decorator diagnostics after discovery imports
         messages.extend(REGISTRATION_MESSAGES)
         REGISTRATION_MESSAGES.clear()
 
@@ -156,39 +156,56 @@ class PluginManager:
                     messages.append(error)
         return messages
 
-    def _import_module(self, directory: Path) -> list[Message]:
-        """Import an entry within its own package, rolling back failed imports.
+    def __discover_modules(self) -> list[str]:
+        """Return sorted import names for modules under the discovery roots."""
+        module_names: set[str] = set()
+        for root in PLUGIN_DISCOVERY_DIRECTORIES:
+            resolved_directories: dict[Path, Path] = {}
+            for dirpath, directories, filenames in walk(root, followlinks=True):
+                directory = Path(dirpath)
+                resolved_directory = directory.resolve()
+                # allow linked folders while pruning cycles back to ancestors
+                if any(
+                    resolved_directories.get(parent) == resolved_directory
+                    for parent in directory.parents
+                ):
+                    directories.clear()
+                    continue
+                resolved_directories[directory] = resolved_directory
+                directories[:] = [
+                    name
+                    for name in directories
+                    if not name.startswith((".", "_")) and "." not in name
+                ]
+                package_parts = directory.relative_to(root).parts
+                for filename in filenames:
+                    file = Path(filename)
+                    if file.suffix not in PLUGIN_MODULE_SUFFIXES or "." in file.stem:
+                        continue
+                    module_parts = package_parts
+                    if file.stem != "__init__":
+                        module_parts += (file.stem,)
+                    if module_parts:
+                        module_names.add(".".join((PLUGIN_PACKAGE_ROOT, *module_parts)))
+        return sorted(module_names)
+
+    def _import_module(self, module_name: str) -> list[Message]:
+        """Import a discovered module and roll back a failed import.
 
         Args:
-            directory: the folder holding plugin.py and its relative helpers.
+            module_name: the fully qualified name under the external plugin namespace.
 
         Returns:
             An import error, or an empty list for a successful or cached import.
         """
-        package_name = f"{PLUGIN_PACKAGE_ROOT}.{directory.name}"
-        module_name = f"{package_name}.{Path(PLUGIN_MODULE_FILENAME).stem}"
         if module_name in sys.modules:
             return []
         registry_start = len(self.registry)
         messages_start = len(REGISTRATION_MESSAGES)
         previous_modules = set(sys.modules)
         try:
-            if PLUGIN_PACKAGE_ROOT not in sys.modules:
-                root = ModuleType(PLUGIN_PACKAGE_ROOT)
-                root.__path__ = []
-                sys.modules[PLUGIN_PACKAGE_ROOT] = root
-            if package_name not in sys.modules:
-                package = ModuleType(package_name)
-                package.__path__ = [str(directory)]
-                sys.modules[package_name] = package
-                setattr(sys.modules[PLUGIN_PACKAGE_ROOT], directory.name, package)
-            spec = importlib.util.spec_from_file_location(
-                module_name, directory / PLUGIN_MODULE_FILENAME
-            )
-            module = importlib.util.module_from_spec(spec)
-            sys.modules[module_name] = module
-            spec.loader.exec_module(module)
-        except Exception as exc:
+            import_module(module_name)
+        except (Exception, SystemExit) as exc:
             del self.registry[registry_start:]
             del REGISTRATION_MESSAGES[messages_start:]
             # remove helpers too, so retrying imports runs their decorators again
@@ -201,16 +218,13 @@ class PluginManager:
                 removed = sys.modules.pop(name, None)
                 parent_name, _, child_name = name.rpartition(".")
                 parent = sys.modules.get(parent_name)
-                if parent is not None and getattr(parent, child_name, None) is removed:
+                if (
+                    removed is not None
+                    and parent is not None
+                    and getattr(parent, child_name, None) is removed
+                ):
                     delattr(parent, child_name)
-            return [
-                ErrorMessage(
-                    content=(
-                        f"plugins/{directory.name}/{PLUGIN_MODULE_FILENAME}: "
-                        f"failed to import: {exc}"
-                    )
-                )
-            ]
+            return [ErrorMessage(content=f"{module_name}: failed to import: {exc}")]
         return []
 
     def __register_hook(self, plugin: Plugin, method: Callable, hook: Hook) -> None:

@@ -65,6 +65,18 @@ paths. Raw reads keep source line numbers and leave dynamic tags untouched.
 Model-initiated reads can request this with `raw_markdown=true`; the default
 is `false`, which expands dynamic Markdown tags.
 
+## External Plugins
+
+Arancio imports Python modules under `~/.arancio/plugins/` and its subfolders.
+For example, `weather/forecast.py` loads as `arancio_plugins.weather.forecast`.
+Folders can omit `__init__.py`. Discovery skips hidden and underscore-prefixed
+directories and supports standalone `.pyc` files built for the Python version
+running Arancio.
+
+Each module runs its top-level code when imported, including helpers. A class
+decorated with `@plugin()` registers under its class name or its `name=` override.
+To enable it, use that plugin name in the `plugins` section of `settings.yml`.
+
 ## Project Structure
 
 ```text

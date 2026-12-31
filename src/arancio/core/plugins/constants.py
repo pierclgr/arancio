@@ -2,8 +2,9 @@
 
 from arancio.core.constants import ARANCIO_DEFAULT_DIR
 
-PLUGINS_PATH = ARANCIO_DEFAULT_DIR / "plugins"
-PLUGIN_MODULE_FILENAME = "plugin.py"
+PLUGINS_FOLDER_PATH = ARANCIO_DEFAULT_DIR / "plugins"
+PLUGIN_MODULE_SUFFIXES = (".py", ".pyc")
+PLUGIN_DISCOVERY_DIRECTORIES = (PLUGINS_FOLDER_PATH,)
 
 # synthetic package every plugin module is imported under, so a plugin's own
 # modules are reachable by relative import without touching sys.path

@@ -289,7 +289,8 @@ class Agent:
         The user message, every parsed client message, and every local
         tool result are appended to conversation history. Produced client
         and tool-result messages are yielded in order as they are handled.
-        The loop ends naturally when the model replies without tool calls;
+        The loop ends naturally when the model replies without tool calls, or
+        when the user denies every tool call of a turn without a note;
         when ``turn.max`` is an integer, it also aborts after that many
         turns, and it always aborts after ``turn.retry.max`` consecutive
         failed turns.
@@ -389,6 +390,7 @@ class Agent:
                     return
 
                 # call the tools if tools are requested
+                all_denied_without_note = True
                 for tool_call in tool_calls:
                     permission_category = self._tool_manager.get_permission_category(
                         tool_call.name
@@ -399,6 +401,11 @@ class Agent:
                         )
                     )
                     yield from hook_messages
+                    if (
+                        permission_decision.outcome is not PermissionOutcome.DENIED
+                        or permission_decision.note
+                    ):
+                        all_denied_without_note = False
                     feedback = self._permission_message(tool_call, permission_decision)
                     if permission_decision.outcome is PermissionOutcome.ALLOWED:
                         result, hook_messages = self._run_tool(tool_call)
@@ -409,6 +416,13 @@ class Agent:
                     # and surfaced to the user so the model can react
                     if feedback:
                         yield from self._emit(feedback)
+
+                # natural stop: the user refused everything and left no note to answer
+                if all_denied_without_note:
+                    yield from self._hook_manager.run(
+                        Hook.AGENT_END, message_history=self._message_history
+                    )
+                    return
 
             except Exception as e:
                 # dispatched for every failed turn, retried or not; the

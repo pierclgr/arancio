@@ -1,7 +1,10 @@
 """Shell command tool exposing a cross-platform command runner to LLM clients."""
 
+import contextlib
+import os
 import platform
 import shutil
+import signal
 import subprocess
 from typing import Annotated, Type
 
@@ -69,46 +72,51 @@ class ShellCommandTool(Tool):
             A dict with keys ``stdout`` (str), ``stderr`` (str),
             ``exit_code`` (int), ``timed_out`` (bool) and ``truncated``
             (bool). On timeout ``exit_code`` is ``-1`` and any partial
-            output captured before the timeout is included.
+            output captured before the timeout is included. A timeout also
+            stops every program started by the command.
         """
         effective_timeout = max(
             1, min(timeout or self._default_timeout, self._max_timeout)
         )
 
-        try:
-            if self._is_windows:
-                completed = subprocess.run(
-                    [
-                        self._resolve_powershell_host(),
-                        "-NoProfile",
-                        "-NonInteractive",
-                        "-Command",
-                        command,
-                    ],
-                    shell=False,
-                    cwd=cwd,
-                    capture_output=True,
-                    text=True,
-                    timeout=effective_timeout,
-                )
-            else:
-                completed = subprocess.run(
-                    command,
-                    shell=True,
-                    cwd=cwd,
-                    capture_output=True,
-                    text=True,
-                    timeout=effective_timeout,
-                )
-            stdout = completed.stdout
-            stderr = completed.stderr
-            exit_code = completed.returncode
-            timed_out = False
-        except subprocess.TimeoutExpired as exc:
-            stdout = self._decode(exc.stdout)
-            stderr = self._decode(exc.stderr)
-            exit_code = -1
-            timed_out = True
+        shell_command: str | list[str] = command
+        if self._is_windows:
+            shell_command = [
+                self._resolve_powershell_host(),
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                command,
+            ]
+
+        # the new session puts the command and its programs in one process group,
+        # so they can be stopped together
+        with subprocess.Popen(
+            shell_command,
+            shell=not self._is_windows,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        ) as process:
+            try:
+                stdout, stderr = process.communicate(timeout=effective_timeout)
+                exit_code = process.returncode
+                timed_out = False
+            except subprocess.TimeoutExpired as exc:
+                self._stop(process)
+                if self._is_windows:
+                    # on Windows the exception does not hold the partial output
+                    stdout, stderr = process.communicate()
+                else:
+                    stdout = self._decode(exc.stdout)
+                    stderr = self._decode(exc.stderr)
+                exit_code = -1
+                timed_out = True
+            except BaseException:
+                self._stop(process)
+                raise
 
         stdout, stdout_truncated = self._truncate(stdout)
         stderr, stderr_truncated = self._truncate(stderr)
@@ -120,6 +128,21 @@ class ShellCommandTool(Tool):
             "timed_out": timed_out,
             "truncated": stdout_truncated or stderr_truncated,
         }
+
+    def _stop(self, process: subprocess.Popen[str]) -> None:
+        """Stop a command together with every program it started.
+
+        Args:
+            process: the running shell process of the command.
+        """
+        if self._is_windows:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                capture_output=True,
+            )
+            return
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
 
     @staticmethod
     def _resolve_powershell_host() -> str:
@@ -157,7 +180,9 @@ class ShellCommandTool(Tool):
 
     @classmethod
     def _truncate(cls, output: str) -> tuple[str, bool]:
-        """Cap a stream at the output limit, appending a truncation marker.
+        """Keep the end of a long stream, after a truncation marker.
+
+        Errors and summaries are usually at the end of an output.
 
         Args:
             output: the captured stream contents.
@@ -170,6 +195,6 @@ class ShellCommandTool(Tool):
             return output, False
         dropped = len(output) - cls._output_limit
         return (
-            output[: cls._output_limit] + f"\n… [{dropped} chars truncated]",
+            f"… [{dropped} chars truncated]\n" + output[-cls._output_limit :],
             True,
         )

@@ -41,7 +41,8 @@ Paths are in `core/constants.py` and each component's `constants.py`.
 - `litellm/`: LiteLLM login data (moved/symlinked by Storage's generic ops).
 - `sessions/<cwd-name+hash>/<y>/<m>/<d>/<uuid4hex>.jsonl`: one append-only log
   per session. No registry file; `SessionRegistry` rescans at launch.
-- `plugins/<folder>/plugin.py`: placed by hand; nothing creates the directory.
+- `plugins/`: external discovery folder for Python modules; place files here
+  by hand. Discovery also searches subfolders.
 
 The repo's `harness/` is only the **source** of those files; there is no copy
 step. Storage's root anchors relative paths; absolute paths pass through.
@@ -79,7 +80,8 @@ display are decided by their owners, not core.
 (optional copied `message_history` in the constructor, or `restore_history`).
 Per turn: build request → stream (yield chunks, store finalized) → for each
 `ToolCallMessage`: `PermissionManager.validate`, run, append result (+ optional
-user note) → next turn. Stops on a text-only reply. `agent.turn` holds a frozen
+user note) → next turn. Stops on a text-only reply, or when every tool
+call of the turn is denied without a note. `agent.turn` holds a frozen
 `Turn(max, retry=Retry(max, delay, multiplier))`
 (`core/agents/types.py`), the same object as `settings.turn` (defaults
 in `DEFAULT_TURN`); change it by assigning a new one.
@@ -199,7 +201,7 @@ def customize(self, agent, **kwargs):
 | before_model_request | request | after `build_request` |
 | message_received | response_message | each finalized message |
 | after_model_response | request, tool_calls | stream complete |
-| agent_end | message_history | natural text-only stop |
+| agent_end | message_history | natural stop: text-only reply or all calls denied without a note |
 | before/after_permission_check | tool_call (+ permission_decision) | once per `validate` |
 | before/after_tool_call | tool_call (+ result) | `Tool.call`; after always fires |
 | error `source="tool"` | source, error, tool_call | tool execution raised |
@@ -219,9 +221,13 @@ Notes:
 
 ### Plugins (`core/plugins/`)
 
-`PluginManager.load(enabled) -> list[Message]` imports `plugin.py` from each
-folder in `manager.PLUGINS_PATH` (sorted; hidden, `_`-prefixed and entry-less folders
-skipped) as `arancio_plugins.<folder>.plugin`, so relative imports work.
+`PluginManager.load(enabled) -> list[Message]` recursively discovers `.py`
+and standalone `.pyc` files under `PLUGIN_DISCOVERY_DIRECTORIES`, defined in
+`core/plugins/constants.py`. It imports sorted module names under
+`arancio_plugins`, which uses these roots as its Python search path. Directory
+names form the package path, with or without `__init__.py`. Discovery skips
+hidden and `_`-prefixed directories. Every discovered module runs its top-level
+code during import, including modules that declare no plugins.
 Decorators (`core/plugins/decorators.py`) `@plugin`, `@hook`, `@tool` fill
 `PLUGIN_REGISTRY` (`registry.py`) with `Plugin` records (`base.py`: internal,
 not a base class). Metadata: name (class name), version `"0.0.0"`,
@@ -238,9 +244,11 @@ share that instance. A failing plugin method returns one `ErrorMessage` and is
 disabled; other methods keep running.
 
 `@tool(...)` creates `PluginTool.create_class(...)` classes named
-`<plugin_name>-<tool_name>` (method name by default). The description comes
-from the decorator (no harness, no dynamic markdown); the schema is derived
-from the decorated method like built-in tools (no `input_schema=` argument), and
+`<plugin_name>-<tool_name>` (method name by default). The decorator accepts
+inline text or `description=Path("description.md")`. Relative paths start beside
+the plugin class's source file. File descriptions expand as dynamic Markdown
+with the tool instance as the field source each time the tool is built. The schema
+is derived from the decorated method like built-in tools (no `input_schema=` argument), and
 a method that cannot be described is skipped with a startup error. `permission_category`:
 `READ`, `WRITE`, `WEB`, `EXECUTE`, `PLUGIN` (default) or `CUSTOM` (→
 `PLUGIN:<plugin_name>`, level from the plugin's `permission_level`).
@@ -394,7 +402,7 @@ the returned data.
   parameters in the docstring (Google `Args:` section). A command goes in
   `commands/registry.py` (and `SESSION_DISCARDING_COMMANDS` if it switches
   session) and delegates to Application.
-- **New plugin**: plain class with `@plugin(...)` in `plugin.py`, plus
+- **New plugin**: plain class with `@plugin(...)` in a discovered module, plus
   `@hook`/`@tool` methods; no-arg constructor; no base class, no YAML.
 - **Git**: branches `feature/snake_case` / `fix/snake_case`; past-tense commit
   messages naming the files; never credit coding agents.
@@ -405,6 +413,12 @@ Only `pytest` (no mock/asyncio/coverage plugins); use `monkeypatch`,
 `tmp_path`, stdlib. Tests are flat in `tests/`, one file per layer, plus
 `conftest.py` and `fakes.py`; `test_integration.py` wires the real graph.
 
+- **Contracts**: `tests/CONTRACTS.md` lists the behaviors that must not break;
+  the user approves it. Each test names its contract with
+  `@pytest.mark.contract("ID")`, max 3 test functions per contract;
+  `hooks/check_contracts.py` enforces this on push. When a spec changes a
+  contract, update its tests first, then the code. If a test fails and the spec
+  does not name its contract, stop and ask the user.
 - **Fake only the real boundaries** (in `tests/fakes.py`): model
   (`ScriptedClient`), user (`ScriptedController`), Textual app (`FakeApp`,
   `RecordingApp`), network (monkeypatched `trafilatura`/`ddgs`). Everything else
@@ -412,7 +426,8 @@ Only `pytest` (no mock/asyncio/coverage plugins); use `monkeypatch`,
 - **Never touch the real home.** Repoint, on the *importing* module,
   `tools_base.TOOLS_HARNESS_PATH` and
   `system_prompt_builder.SYSTEM_PROMPT_HARNESS_PATH` (to repo `harness/`),
-  `storage.manager.ARANCIO_DEFAULT_DIR` and `core.plugins.manager.PLUGINS_PATH`;
+  `storage.manager.ARANCIO_DEFAULT_DIR` and
+  `core.plugins.manager.PLUGIN_DISCOVERY_DIRECTORIES`;
   chdir to a temp dir before creating sessions. `conftest.py` does this.
 - **Plugins** are written to disk under `tmp_path` and loaded for real; an
   autouse fixture resets the registry and plugin modules.
