@@ -9,9 +9,14 @@ Usage: ``python hooks/check_contracts.py <tests directory>``
 import ast
 import re
 import sys
-import tomllib
 from collections import Counter
 from pathlib import Path
+
+# tomllib is in Python only since 3.11, tomli is the same library for older versions
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 MAX_TESTS_PER_CONTRACT: int = 3
 CONTRACT_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Z]+-\d+")
