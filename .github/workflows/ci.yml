@@ -1,0 +1,66 @@
+# same checks as the local hooks, which can be skipped; keep the commands equal
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# the checks only read the code
+permissions:
+  contents: read
+
+jobs:
+  # how the code is written
+  lint_format_docstrings:
+    name: Lint, format and docstrings
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # actions are pinned to a commit, because a tag can be moved
+      - name: Download the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # fails if uv.lock does not match pyproject.toml
+      - name: Install Python and the dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: .venv/bin/ruff check src/ tests/
+
+      - name: Format
+        run: .venv/bin/ruff format --check src/ tests/
+
+      - name: Docstrings
+        run: .venv/bin/ruff check --select=D,DOC --preview src/ tests/
+
+  # what the code does
+  contracts_tests:
+    name: Contracts and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # actions are pinned to a commit, because a tag can be moved
+      - name: Download the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # fails if uv.lock does not match pyproject.toml
+      - name: Install Python and the dependencies
+        run: uv sync --locked
+
+      - name: Contracts
+        run: .venv/bin/python hooks/check_contracts.py tests/
+
+      - name: Tests
+        run: .venv/bin/python -m pytest tests/
