@@ -42,3 +42,5 @@ They apply when a conversation is closed and then resumed.
   every program it started.
 - **SHELL-2**: when a command fails, the agent receives its output, its error
   text and its exit code, in a result marked as an error.
+- **SHELL-3**: when an output is too long, the agent receives its final part
+  and knows how much text was cut.

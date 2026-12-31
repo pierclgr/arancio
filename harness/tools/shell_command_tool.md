@@ -27,9 +27,9 @@ Before executing the command, please follow these steps:
     specified, the command runs in the current process working directory (namely, the equivalent of `cd .`).
   - Write a clear, concise and short description of what this command does (~10 words); this helps you better
     understanding the command and its purpose.
-  - If either `stdout` or `stderr` exceeds <field>_output_limit</field> characters, that stream will be truncated and a `… [N chars
-  truncated]` marker will be appended to it. The `truncated` flag in the returned dict is set to `true` whenever
-    truncation occurs on either stream.
+  - If either `stdout` or `stderr` exceeds <field>_output_limit</field> characters, only the end of that stream is kept, after a
+    `… [N chars truncated]` marker. The `truncated` flag in the returned dict is set to `true` whenever truncation
+    occurs on either stream. If you need the beginning, run the command again with its output saved to a file.
   - When executing multiple commands, use `;` to separate them on a single line — it is supported on every host this
     tool runs on. NEVER use newlines to separate commands, newlines are only allowed inside quoted strings. Avoid
     `&&`/`||`: they are unsupported on Windows PowerShell 5.1 (`powershell.exe`, tried before falling back to `pwsh`)
@@ -54,8 +54,8 @@ Before executing the command, please follow these steps:
 
 ## RETURNS
 The tool returns a dict with the following keys:
-  - `stdout` (str): the captured standard output of the command, truncated to <field>_output_limit</field> characters when needed.
-  - `stderr` (str): the captured standard error of the command, truncated to <field>_output_limit</field> characters when needed.
+  - `stdout` (str): the captured standard output of the command, cut to its last <field>_output_limit</field> characters when needed.
+  - `stderr` (str): the captured standard error of the command, cut to its last <field>_output_limit</field> characters when needed.
   - `exit_code` (int): the exit code of the process, or `-1` when the command timed out.
   - `timed_out` (bool): `true` when the command exceeded the configured `timeout`, otherwise `false`.
   - `truncated` (bool): `true` when either `stdout` or `stderr` was truncated to fit the <field>_output_limit</field>-character cap, otherwise `false`.

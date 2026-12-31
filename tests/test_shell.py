@@ -14,6 +14,7 @@ from arancio.core.messages.tool import (
     ToolErrorMessage,
     ToolResultMessage,
 )
+from arancio.core.tools.commands.constants import SHELL_OUTPUT_LIMIT
 from arancio.core.tools.commands.shell import ShellCommandTool
 from arancio.core.tools.session import ToolSession
 
@@ -96,3 +97,22 @@ def test_failed_command_is_reported() -> None:
     for expected in ("some output", "the reason", "42"):
         # the command text is not part of the result, so this is its real outcome
         assert expected in str(result.content)
+
+
+@pytest.mark.contract("SHELL-3")
+@pytest.mark.parametrize("stream", [1, 2])
+def test_long_output_keeps_the_end(stream: int) -> None:
+    """The model reads the last characters of each stream and the size of the cut."""
+    letters = SHELL_OUTPUT_LIMIT + 1000
+    result = run_command(
+        f"{{ printf START; head -c {letters} /dev/zero | tr '\\0' x; printf END; }}"
+        f" >&{stream}"
+    )
+
+    content = str(result.content)
+    kept_letters = SHELL_OUTPUT_LIMIT - len("END")
+    cut = len("START") + letters - kept_letters
+    assert "x" * kept_letters + "END" in content
+    assert "x" * (kept_letters + 1) not in content
+    assert "START" not in content
+    assert f"[{cut} chars truncated]" in content

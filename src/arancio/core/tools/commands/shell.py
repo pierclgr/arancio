@@ -180,7 +180,9 @@ class ShellCommandTool(Tool):
 
     @classmethod
     def _truncate(cls, output: str) -> tuple[str, bool]:
-        """Cap a stream at the output limit, appending a truncation marker.
+        """Keep the end of a long stream, after a truncation marker.
+
+        Errors and summaries are usually at the end of an output.
 
         Args:
             output: the captured stream contents.
@@ -193,6 +195,6 @@ class ShellCommandTool(Tool):
             return output, False
         dropped = len(output) - cls._output_limit
         return (
-            output[: cls._output_limit] + f"\n… [{dropped} chars truncated]",
+            f"… [{dropped} chars truncated]\n" + output[-cls._output_limit :],
             True,
         )
