@@ -1,4 +1,4 @@
-"""Tests for the permission contracts (PERM-*) in CONTRACTS.md."""
+"""Tests for the permission contracts (PERM-*) in contracts.toml."""
 
 from pathlib import Path
 

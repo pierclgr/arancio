@@ -1,4 +1,4 @@
-"""Tests for the file contracts (FILE-*) in CONTRACTS.md."""
+"""Tests for the file contracts (FILE-*) in contracts.toml."""
 
 import os
 from pathlib import Path

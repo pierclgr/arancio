@@ -1,0 +1,27 @@
+# behaviors that must never break, at most 3 tests for each contract
+# the user approves this file; every test names the contract it protects
+
+[permissions]
+PERM-1 = "A denied tool is never executed."
+PERM-2 = "After a denial, the other queued tool calls are still handled."
+PERM-3 = "When every tool call is denied without a note, the agent stops and generates no more text."
+PERM-4 = "When a denial has a note, the agent continues, so the model can read the note and answer it."
+PERM-5 = "When at least one tool call is approved, the agent continues."
+
+[files]
+# they apply both to an edit and to an overwrite
+FILE-1 = "An existing file that the agent never read is not changed, and the error tells the agent to read it first."
+FILE-2 = "A file that changed on disk after the last read is not changed, and the error tells the agent to read it again."
+
+[sessions]
+# they apply when a conversation is closed and then resumed
+SESS-1 = "Every finished message and tool result comes back, in the same order."
+SESS-2 = "The model, the permissions and the working directory of the session come back."
+SESS-3 = "A reply that was not finished does not come back."
+SESS-4 = "A tool that was not finished does not run again, and the agent knows that its outcome is unknown."
+SESS-5 = "A file that the agent read counts as read only if it did not change in the meantime."
+
+[shell_commands]
+SHELL-1 = "When a command runs out of time, it is stopped together with every program it started."
+SHELL-2 = "When a command fails, the agent receives its output, its error text and its exit code, in a result marked as an error."
+SHELL-3 = "When an output is too long, the agent receives its final part and knows how much text was cut."

@@ -413,7 +413,7 @@ Only `pytest` (no mock/asyncio/coverage plugins); use `monkeypatch`,
 `tmp_path`, stdlib. Tests are flat in `tests/`, one file per layer, plus
 `conftest.py` and `fakes.py`; `test_integration.py` wires the real graph.
 
-- **Contracts**: `tests/CONTRACTS.md` lists the behaviors that must not break;
+- **Contracts**: `tests/contracts.toml` lists the behaviors that must not break;
   the user approves it. Each test names its contract with
   `@pytest.mark.contract("ID")`, max 3 test functions per contract;
   `hooks/check_contracts.py` enforces this on push. When a spec changes a

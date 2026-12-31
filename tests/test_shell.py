@@ -1,4 +1,4 @@
-"""Tests for the shell command contracts (SHELL-*) in CONTRACTS.md."""
+"""Tests for the shell command contracts (SHELL-*) in contracts.toml."""
 
 import os
 import signal

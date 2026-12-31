@@ -1,7 +1,7 @@
 """Check that tests and contracts match, before a push.
 
 Every test names an existing contract with ``@pytest.mark.contract("ID")``, and
-every contract in ``CONTRACTS.md`` has from 1 to 3 test functions.
+every contract in ``contracts.toml`` has from 1 to 3 test functions.
 
 Usage: ``python hooks/check_contracts.py <tests directory>``
 """
@@ -9,11 +9,38 @@ Usage: ``python hooks/check_contracts.py <tests directory>``
 import ast
 import re
 import sys
+import tomllib
 from collections import Counter
 from pathlib import Path
 
 MAX_TESTS_PER_CONTRACT: int = 3
-CONTRACT_PATTERN: re.Pattern[str] = re.compile(r"^- \*\*([A-Z]+-\d+)\*\*:", re.M)
+CONTRACT_ID_PATTERN: re.Pattern[str] = re.compile(r"[A-Z]+-\d+")
+
+
+def read_contract_ids(path: Path) -> list[str]:
+    """Read the contract IDs from the sections of the contracts file.
+
+    Args:
+        path: the ``contracts.toml`` file.
+
+    Returns:
+        The ID of each contract; an ID used in two sections appears twice.
+
+    Raises:
+        ValueError: if the file is not valid TOML, or a contract is not written
+            as ``ID = "sentence"`` inside a section.
+    """
+    contract_ids: list[str] = []
+    for section, contracts in tomllib.loads(path.read_text(encoding="utf-8")).items():
+        if not isinstance(contracts, dict):
+            raise ValueError(f"{section} is not inside a [section]")
+        for contract_id, sentence in contracts.items():
+            if not CONTRACT_ID_PATTERN.fullmatch(contract_id):
+                raise ValueError(f"{contract_id} is not an ID such as PERM-1")
+            if not isinstance(sentence, str) or not sentence.strip():
+                raise ValueError(f"{contract_id} has no sentence")
+            contract_ids.append(contract_id)
+    return contract_ids
 
 
 def find_contract_ids(test: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
@@ -38,15 +65,17 @@ def check_contracts(tests_directory: Path) -> list[str]:
     """Compare the contracts with the tests.
 
     Args:
-        tests_directory: the folder with ``CONTRACTS.md`` and the test files.
+        tests_directory: the folder with ``contracts.toml`` and the test files.
 
     Returns:
         One message for each broken rule.
     """
-    contracts_text = (tests_directory / "CONTRACTS.md").read_text(encoding="utf-8")
-    contract_ids = CONTRACT_PATTERN.findall(contracts_text)
+    try:
+        contract_ids = read_contract_ids(tests_directory / "contracts.toml")
+    except ValueError as error:
+        return [f"contracts.toml: {error}"]
     if not contract_ids:
-        return ["CONTRACTS.md has no contracts"]
+        return ["contracts.toml has no contracts"]
 
     errors: list[str] = []
     test_counts: Counter[str] = Counter()
