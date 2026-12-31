@@ -407,7 +407,7 @@ class Agent:
                     ):
                         all_denied_without_note = False
                     feedback = self._permission_message(tool_call, permission_decision)
-                    if permission_decision.outcome is not PermissionOutcome.UNAVAILABLE:
+                    if permission_decision.outcome is PermissionOutcome.ALLOWED:
                         result, hook_messages = self._run_tool(tool_call)
                         yield from hook_messages
                         yield from self._emit(result)
