@@ -12,3 +12,12 @@ names the contract it protects. At most 3 tests for each contract.
 - **PERM-4**: when a denial has a note, the agent continues, so the model can
   read the note and answer it.
 - **PERM-5**: when at least one tool call is approved, the agent continues.
+
+## Files
+
+They apply both to an edit and to an overwrite.
+
+- **FILE-1**: an existing file that the agent never read is not changed, and
+  the error tells the agent to read it first.
+- **FILE-2**: a file that changed on disk after the last read is not changed,
+  and the error tells the agent to read it again.
